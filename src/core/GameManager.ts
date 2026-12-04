@@ -85,6 +85,13 @@ export class GameManager {
   private elapsed = 0;
   private fpsFrames = 0;
   private fpsTime = 0;
+  /**
+   * Hitch watch: slow frames (over 50 ms) and shaders compiled during play, the usual cause of a
+   * one-off stall. Each is logged to the console as `[hitch]` (Safari Web Inspector on a device)
+   * and the last 20 are kept here for tests and debugging.
+   */
+  readonly hitches: { level: string; ms: number; shaders: number; at: number }[] = [];
+  private programCount = 0;
   /** Gravity zone the ball is currently in (only meaningful for levels with zones). */
   zone: ShiftZoneDef | null = null;
   readonly audio = new AudioManager();
@@ -150,6 +157,10 @@ export class GameManager {
     // Compile every shader the level needs now, at load, instead of the first time an object
     // comes into view (that stalled the course preview and the first seconds of some levels).
     this.view.prewarm();
+    this.levels.prewarmFades(() => this.view.prewarm());
+    // Loading is allowed to compile and take time: don't count it as a hitch.
+    this.programCount = this.view.renderer.info.programs?.length ?? 0;
+    this.hitchLast = performance.now();
     this.levels.disposeRetired();
     this.features.disposeRetired();
     this.camera.configure(def.camera);
@@ -308,6 +319,20 @@ export class GameManager {
     this.haptics.enabled = s.haptics;
   }
 
+  private watchHitches(now: number): void {
+    const programs = this.view.renderer.info.programs?.length ?? 0;
+    const shaders = programs - this.programCount;
+    this.programCount = programs;
+    const ms = now - this.hitchLast;
+    this.hitchLast = now;
+    if (this.state !== 'playing' || (shaders <= 0 && (ms <= 50 || ms > 2000))) return;
+    const h = { level: this.levels.level?.id ?? '', ms: Math.round(ms), shaders: Math.max(0, shaders), at: Math.round(this.stats.time * 10) / 10 };
+    this.hitches.push(h);
+    if (this.hitches.length > 20) this.hitches.shift();
+    console.warn(`[hitch] ${h.level} at ${h.at}s: ${h.ms} ms frame, ${h.shaders} shader(s) compiled`);
+  }
+  private hitchLast = 0;
+
   private loop = (now: number): void => {
     requestAnimationFrame(this.loop);
     const dt = Math.min(0.1, (now - this.lastTime) / 1000) * this.timeScale;
@@ -407,6 +432,7 @@ export class GameManager {
     this.view.ballLight.target.position.copy(this.ball.mesh.position);
     this.view.update(dt, this.ball.mesh.position);
     if (this.render) this.view.render();
+    this.watchHitches(now);
   };
 
   private updateRules(dt: number): void {

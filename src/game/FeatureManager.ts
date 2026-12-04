@@ -52,7 +52,20 @@ interface SwitchRt { def: SwitchDef; mesh: THREE.Mesh; pressed: boolean; left: n
 interface RotatorRt { def: RotatorDef; body: RAPIER.RigidBody; mesh: THREE.Object3D }
 /** `armed[i]` is false while the sphere still sits on gate i after arriving (so it doesn't bounce straight back). */
 interface PortalRt { def: PortalDef; gates: THREE.Object3D[]; armed: [boolean, boolean] }
-interface KeyRt { def: KeyDef; mesh: THREE.Object3D; got: boolean; fly: number }
+interface KeyRt {
+  def: KeyDef;
+  mesh: THREE.Object3D;
+  /** The key and its floor ring: hidden once collected (the holder itself stays, see `light`). */
+  look: THREE.Object3D[];
+  /**
+   * The key's glow. It is never hidden or removed, only dimmed to 0: three.js builds the number of
+   * lights into every lit shader, so a light leaving the scene recompiled every material on screen
+   * at once, which was the hitch a moment after each key pickup.
+   */
+  light: THREE.PointLight;
+  got: boolean;
+  fly: number;
+}
 interface FanRt { def: FanDef; on: boolean; level: number; blades: THREE.Object3D; air: THREE.Mesh }
 interface PulseRt { def: PulseDef; on: boolean; mat: THREE.MeshBasicMaterial; edge: THREE.LineBasicMaterial }
 
@@ -62,6 +75,7 @@ const PORTAL_COLOR = '#ffffff';
 const PORTAL_TINTS = ['#3dffa0', '#ffd23d', '#4dc3ff', '#ff7ad9', '#b48cff', '#ff9a3d'];
 const DECOY_COLOR = '#ff3b4e';
 const KEY_COLOR = '#ffd84a';
+const KEY_LIGHT = 3;
 const FAN_COLOR = '#d8f6ff';
 
 /**
@@ -292,7 +306,8 @@ export class FeatureManager {
     for (const k of this.keys) {
       k.got = false;
       k.fly = 0;
-      k.mesh.visible = true;
+      for (const o of k.look) o.visible = true;
+      k.light.intensity = KEY_LIGHT;
       k.mesh.position.fromArray(k.def.position);
       k.mesh.scale.setScalar(1);
     }
@@ -631,7 +646,8 @@ export class FeatureManager {
           k.mesh.position.set(x, y + 0.6 + k.fly * 2.5, z);
           k.mesh.scale.setScalar(1 - k.fly * 0.9);
         }
-        k.mesh.visible = k.fly < 1;
+        for (const o of k.look) o.visible = k.fly < 1;
+        k.light.intensity = KEY_LIGHT * (1 - k.fly);
         continue;
       }
       k.mesh.position.set(x, y + 0.6 + Math.sin(time * 2.4 + x) * 0.12, z);
@@ -963,12 +979,12 @@ export class FeatureManager {
     halo.rotation.x = Math.PI / 2;
     halo.position.y = -0.52;
     holder.add(halo);
-    const light = new THREE.PointLight(KEY_COLOR, 3, 3.5, 1.8);
+    const light = new THREE.PointLight(KEY_COLOR, KEY_LIGHT, 3.5, 1.8);
     holder.add(light);
     holder.position.fromArray(def.position);
     this.group.add(holder);
     this.disposables.push(mat, haloGeo, haloMat, ...geos);
-    this.keys.push({ def, mesh: holder, got: false, fly: 0 });
+    this.keys.push({ def, mesh: holder, look: [key, halo], light, got: false, fly: 0 });
   }
 
   /** A fan housing on the upwind side of its air box, and moving streaks showing where the air blows. */

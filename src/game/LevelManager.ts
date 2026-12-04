@@ -209,6 +209,25 @@ export class LevelManager {
     for (const [m, tier] of tierOfMat) this.extras.push({ m, tier, plain: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite, faded: false });
   }
 
+  /**
+   * Fading a floor turns its opaque materials transparent, and three.js compiles a separate shader
+   * for that. Left alone it compiled the moment the sphere dropped to a lower floor (or rolled under
+   * a glass ceiling), a visible hitch. This compiles the faded look at load: every fadeable material
+   * goes transparent for one `compile()` call, then back. Each material keeps both programs.
+   */
+  prewarmFades(compile: () => void): void {
+    const mats = new Set<THREE.Material>();
+    for (const g of this.ghostMats) if (!g.m.transparent) mats.add(g.m);
+    for (const e of this.extras) if (!e.m.transparent) mats.add(e.m);
+    if (!mats.size) return;
+    for (const m of mats) m.transparent = true;
+    compile();
+    for (const m of mats) {
+      m.transparent = false;
+      m.needsUpdate = true;
+    }
+  }
+
   /** Puts the floor fade on the tracked extras; call once per frame after the features animate. */
   fadeExtras(): void {
     for (const e of this.extras) {
