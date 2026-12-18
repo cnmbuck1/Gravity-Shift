@@ -42,7 +42,7 @@ macOS runners use GitHub Actions minutes at 10× the Linux rate on private repos
 
 ### Route B: Xcode on a Mac
 
-1. Install Xcode 26 or later, then in Xcode → Settings → Accounts, sign in with your Apple ID.
+1. Install Xcode 27 or later (the App Store needs the iOS 27 SDK from April 2027), then in Xcode → Settings → Accounts, sign in with your Apple ID.
 2. In the repo: `npm install`, then `npm run ios:sync`, then `npm run ios:open`.
 3. Select the **App** target → Signing & Capabilities → tick *Automatically manage signing* and choose your Team. The bundle ID must stay `Com.cnmbuckstudios.gravitor` (capital C).
 4. Set the run destination to **Any iOS Device (arm64)**, then Product → **Archive**.
